@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>มาแว้นกัน (MAVAN KAN) - WebAR Arcade Racing</title>
+    <link rel="icon" type="image/svg+xml" href="./assets/images/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,700;1,700&family=Prompt:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app" class="app-stage">
+      <!-- พื้นหลังกล้องหน้า Real-time -->
+      <video id="camera-video" class="layer-video mirrored" autoplay playsinline muted></video>
+
+      <!-- ฉาก 3 มิติ AR (Three.js) -->
+      <canvas id="game-webgl-canvas" class="layer-canvas"></canvas>
+
+      <!-- กรอบตรวจจับใบหน้า AR -->
+      <canvas id="face-overlay-canvas" class="layer-canvas"></canvas>
+
+      <!-- เอฟเฟกต์ AR 2D (เหรียญแตก พลุ กระดาษสี ข้อความลอย) -->
+      <canvas id="ar-effects-canvas" class="layer-canvas"></canvas>
+
+      <!-- แถบข้อมูลผู้เล่นและกระเป๋าเหรียญด้านบนของทุกหน้า -->
+      <div id="global-player-bar" class="global-player-bar hidden">
+        <div class="player-pill-group">
+          <span class="player-chip">
+            🏍️ <strong id="bar-player-name">-</strong>
+          </span>
+          <button
+            id="btn-change-player"
+            class="btn-mini-pill"
+            type="button"
+            title="เปลี่ยนชื่อผู้เล่น"
+          >
+            เปลี่ยนชื่อ
+          </button>
+        </div>
+        <div class="wallet-chip" title="ยอดเหรียญคงเหลือในกระเป๋า">
+          🪙 <strong id="bar-wallet-coins">0</strong>
+        </div>
+      </div>
+
+      <!-- หน้าแรกของเกม (Start Screen & Main Menu) -->
+      <section id="start-screen" class="screen-overlay start-screen">
+        <header class="start-header">
+          <div class="brand-badge">
+            <img
+              src="./assets/images/logo-moto.svg"
+              alt="โลโก้รถจักรยานยนต์ มาแว้นกัน"
+              class="brand-logo"
+            />
+            <div class="brand-titles">
+              <h1 class="game-title">มาแว้นกัน</h1>
+              <p class="game-subtitle">MAVAN KAN • WEBAR RACING</p>
+            </div>
+          </div>
+
+          <div id="welcome-banner" class="welcome-banner">
+            ยินดีต้อนรับ นักบิด <strong id="welcome-player-name">-</strong>
+          </div>
+
+          <div class="top-meta-row">
+            <div class="high-score-pill">
+              <span class="pill-label">🏆 HIGH SCORE</span>
+              <span id="start-high-score" class="pill-value">0</span>
+            </div>
+            <div class="bike-pill">
+              <span>🏍️ รถที่เลือก:</span>
+              <strong id="start-selected-bike">STARTER BIKE</strong>
+            </div>
+            <div class="privacy-pill">🔒 ประมวลผลบนอุปกรณ์ ไม่บันทึกภาพ</div>
+          </div>
+        </header>
+
+        <!-- พื้นที่ตรงกลางเปิดโปร่งให้เห็นใบหน้าและกรอบ Face Tracking ชัดเจน -->
+        <div class="start-center-spacer">
+          <div id="camera-error-box" class="glass-card error-card hidden" role="alert">
+            <h2>⚠️ ยังไม่สามารถเปิดกล้องหน้าได้</h2>
+            <p id="camera-error-msg">
+              กรุณาอนุญาตให้เว็บไซต์เข้าถึงกล้องหน้าเพื่อใช้ควบคุมรถจักรยานยนต์
+            </p>
+            <ol class="permission-steps">
+              <li>แตะที่ไอคอนรูปกล้อง หรือ 🔒 แม่กุญแจ ด้านซ้ายของแถบ URL</li>
+              <li>เลือกอนุญาตการใช้งาน <strong>กล้อง (Camera: Allow)</strong></li>
+              <li>กดปุ่ม <strong>ลองเปิดกล้องอีกครั้ง</strong> ด้านล่าง</li>
+            </ol>
+            <button id="btn-retry-cam" class="btn btn-yellow" type="button">
+              🔄 ลองเปิดกล้องอีกครั้ง
+            </button>
+          </div>
+        </div>
+
+        <footer class="start-footer">
+          <div id="start-status-pill" class="status-pill">
+            📷 กำลังขออนุญาตเปิดกล้องหน้า...
+          </div>
+
+          <button id="btn-play" class="btn btn-play" type="button" disabled>
+            <span class="play-icon">▶</span>
+            <span>PLAY</span>
+          </button>
+
+          <nav class="main-menu-grid" aria-label="เมนูหลักของเกม">
+            <button id="btn-shop" class="btn btn-secondary menu-btn" type="button">
+              🛒 SHOP
+            </button>
+            <button id="btn-profile" class="btn btn-secondary menu-btn" type="button">
+              👤 PROFILE
+            </button>
+            <button id="btn-leaderboard" class="btn btn-secondary menu-btn" type="button">
+              🏆 LEADERBOARD
+            </button>
+            <button id="btn-howto" class="btn btn-secondary menu-btn" type="button">
+              📖 HOW TO PLAY
+            </button>
+            <button id="btn-settings" class="btn btn-secondary menu-btn" type="button">
+              ⚙️ SETTINGS
+            </button>
+          </nav>
+        </footer>
+      </section>
+
+      <!-- หน้าเล่นเกม (Gameplay HUD) -->
+      <section id="game-hud" class="screen-overlay game-hud hidden">
+        <div class="hud-top-bar">
+          <div class="hud-left-group">
+            <div class="hud-chip player-hud-chip">
+              <span>🏍️</span>
+              <span id="hud-player-name">-</span>
+            </div>
+            <div id="hud-hearts" class="hud-chip hearts-chip" aria-label="พลังชีวิต">
+              <span class="heart">❤️</span>
+              <span class="heart">❤️</span>
+              <span class="heart">❤️</span>
+            </div>
+            <div class="hud-chip coins-chip" title="เหรียญที่เก็บได้ในรอบนี้">
+              <span class="coin-dot">🪙</span>
+              <span id="hud-coins">0</span>
+            </div>
+          </div>
+
+          <div class="hud-center-group">
+            <div class="score-panel">
+              <div class="score-meta-line">
+                <span id="hud-level" class="level-tag">LV.1</span>
+                <span id="hud-time" class="time-tag">00:00</span>
+              </div>
+              <span id="hud-score" class="score-value">0</span>
+              <span class="best-caption">BEST <b id="hud-high-score">0</b></span>
+            </div>
+          </div>
+
+          <div class="hud-right-group">
+            <button
+              id="btn-sound-hud"
+              class="btn-icon"
+              type="button"
+              title="เปิด/ปิดเสียง"
+              aria-label="เปิดหรือปิดเสียง"
+              aria-pressed="true"
+            >
+              🔊
+            </button>
+            <button
+              id="btn-pause"
+              class="btn-icon btn-pause"
+              type="button"
+              title="หยุดเกมชั่วคราว"
+              aria-label="หยุดเกมชั่วคราว"
+            >
+              ⏸
+            </button>
+          </div>
+        </div>
+
+        <!-- แถบสถานะเสริมด้านข้าง (ไม่บังกลางหน้าจอที่แสดงใบหน้า) -->
+        <div class="hud-side-row">
+          <div class="hud-side-col">
+            <div class="hud-mission-box">
+              <div class="mission-head">
+                <span>🎯 ภารกิจ</span>
+                <b id="hud-mission-count">0/10</b>
+              </div>
+              <div id="hud-mission-label" class="mission-label">-</div>
+              <div class="bar-track">
+                <div id="hud-mission-bar" class="bar-fill speed" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="hud-nitro-box">
+              <div class="mission-head">
+                <span>⚡ NITRO</span>
+                <b id="hud-nitro-pct">25%</b>
+              </div>
+              <div class="bar-track">
+                <div id="hud-nitro-bar" class="bar-fill accel" style="width: 25%"></div>
+              </div>
+              <button id="btn-nitro-hud" class="btn-nitro-tap hidden" type="button">
+                🔥 กดหรืออ้าปากเพื่อใช้ NITRO!
+              </button>
+            </div>
+          </div>
+
+          <div class="hud-side-col right">
+            <div id="hud-combo-badge" class="hud-chip combo-chip hidden">
+              🔥 COMBO <b id="hud-combo-mult">x2</b>
+            </div>
+            <div id="hud-shield-badge" class="hud-chip power-chip shield hidden">
+              🛡️ SHIELD ON
+            </div>
+            <div id="hud-magnet-badge" class="hud-chip power-chip magnet hidden">
+              🧲 MAGNET <b id="hud-magnet-sec">7s</b>
+            </div>
+            <div id="hud-double-badge" class="hud-chip power-chip double hidden">
+              ✨ x2 COINS <b id="hud-double-sec">10s</b>
+            </div>
+            <div id="hud-env-badge" class="hud-chip env-chip">ถนนในเมือง</div>
+          </div>
+        </div>
+
+        <div id="hud-event-banner" class="event-banner hidden" role="status"></div>
+        <div id="hud-announce-banner" class="announce-banner hidden" role="status"></div>
+
+        <div id="face-lost-banner" class="face-lost-banner hidden" role="status">
+          ⚠️ ไม่พบใบหน้า! ขยับใบหน้ากลับเข้ากรอบกล้องเพื่อขับต่อ
+        </div>
+
+        <div class="hud-bottom-bar">
+          <div class="hud-chip speed-chip">
+            <span class="chip-label">⚡ SPEED</span>
+            <span id="hud-speed" class="chip-val">72 KM/H</span>
+          </div>
+          <div class="hud-chip bike-hud-chip">
+            <span>🏍️</span>
+            <span id="hud-bike-name">STARTER BIKE</span>
+          </div>
+          <div id="hud-direction" class="hud-chip direction-chip straight">
+            ⬆ ตรง
+          </div>
+        </div>
+      </section>
+
+      <!-- หน้าสรุปผล (Game Over / Result Screen) -->
+      <section id="result-screen" class="screen-overlay result-screen hidden">
+        <div class="glass-card result-card">
+          <img src="./assets/images/trophy.svg" alt="ถ้วยรางวัล" class="result-trophy" />
+          <div id="result-new-record" class="new-record-badge hidden">
+            🌟 NEW RECORD! สถิติสูงสุดใหม่!
+          </div>
+          <h2 id="result-title" class="result-title">GAME OVER</h2>
+          <p id="result-subtitle" class="result-subtitle">
+            นักบิด <strong id="result-player-name">-</strong> • <span id="result-bike-name">STARTER BIKE</span>
+          </p>
+
+          <div class="stats-grid">
+            <div class="stat-box highlight">
+              <span class="stat-label">คะแนนรวม</span>
+              <span id="result-score" class="stat-num">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">เหรียญรวมที่ได้รับ</span>
+              <span id="result-coins" class="stat-num">+0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">ระยะเวลาที่เล่น</span>
+              <span id="result-time" class="stat-num">00:00</span>
+            </div>
+            <div class="stat-box highlight-blue">
+              <span class="stat-label">คะแนนสูงสุด</span>
+              <span id="result-high-score" class="stat-num">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">ไอเทม / ภารกิจ</span>
+              <span id="result-items-missions" class="stat-num">0 / 0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Combo สูงสุด</span>
+              <span id="result-max-combo" class="stat-num">x1</span>
+            </div>
+          </div>
+
+          <div id="result-coin-breakdown" class="coin-breakdown">
+            เก็บในสนาม 0 + โบนัสเวลา 0 + โบนัสคะแนน 0
+          </div>
+          <div id="result-daily-bonus" class="daily-bonus-pill hidden"></div>
+
+          <div class="result-actions">
+            <button id="btn-replay" class="btn btn-play btn-replay" type="button">
+              🔁 REPLAY
+            </button>
+            <div class="result-sub-actions">
+              <button id="btn-shop-result" class="btn btn-yellow" type="button">
+                🛒 SHOP
+              </button>
+              <button id="btn-home-result" class="btn btn-secondary" type="button">
+                🏠 HOME
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- หน้ากรอกชื่อผู้เล่น (Player Entry / Switch Modal) -->
+      <div id="player-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card player-card">
+          <img
+            src="./assets/images/logo-moto.svg"
+            alt="มาแว้นกัน"
+            class="modal-logo"
+          />
+          <h2 id="player-modal-title">🏍️ ลงทะเบียนนักบิด</h2>
+          <p class="modal-desc">
+            กรอกชื่อผู้เล่น 3–16 ตัวอักษร (รองรับภาษาไทยและอังกฤษ) เพื่อบันทึกเหรียญ รถ และสถิติของคุณ
+          </p>
+
+          <form id="player-form" class="player-form" novalidate>
+            <input
+              id="player-name-input"
+              class="text-input"
+              type="text"
+              minlength="3"
+              maxlength="16"
+              placeholder="เช่น นักซิ่งสายฟ้า หรือ Rider01"
+              autocomplete="off"
+              required
+            />
+            <p id="player-name-error" class="form-error hidden"></p>
+
+            <button id="btn-start-game-profile" class="btn btn-play btn-small-play" type="submit">
+              ▶ START GAME
+            </button>
+
+            <button
+              id="btn-rename-current"
+              class="btn btn-yellow hidden"
+              type="button"
+            >
+              ✏️ เปลี่ยนชื่อโปรไฟล์ปัจจุบัน
+            </button>
+          </form>
+
+          <div id="saved-players-wrap" class="saved-players-wrap hidden">
+            <span class="saved-players-label">โปรไฟล์ที่เคยเล่นบนเครื่องนี้:</span>
+            <div id="saved-players-list" class="saved-players-list"></div>
+          </div>
+
+          <button id="btn-close-player-modal" class="btn btn-secondary btn-close-modal hidden" type="button">
+            ยกเลิก
+          </button>
+        </div>
+      </div>
+
+      <!-- หน้าร้านค้ารถจักรยานยนต์ (SHOP) -->
+      <div id="shop-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card modal-wide">
+          <div class="modal-header-row">
+            <h2>🛒 SHOP • ร้านค้ารถจักรยานยนต์</h2>
+            <button id="btn-close-shop" class="btn-icon btn-close-x" type="button" aria-label="ปิดร้านค้า">
+              ✕
+            </button>
+          </div>
+          <div id="shop-banner-msg" class="shop-banner-msg hidden"></div>
+          <div id="shop-grid" class="shop-grid"></div>
+        </div>
+      </div>
+
+      <!-- หน้าต่างยืนยันการซื้อรถ -->
+      <div id="buy-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card">
+          <h2>🛒 ยืนยันการซื้อรถจักรยานยนต์</h2>
+          <img id="buy-confirm-img" src="./assets/images/bike-street.svg" alt="" class="confirm-bike-img" />
+          <p id="buy-confirm-text" class="modal-desc"></p>
+          <div class="confirm-actions">
+            <button id="btn-confirm-buy" class="btn btn-yellow" type="button">
+              ✅ ยืนยันการซื้อ
+            </button>
+            <button id="btn-cancel-buy" class="btn btn-secondary" type="button">
+              ยกเลิก
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- หน้าประวัติและสถิติผู้เล่น (PROFILE) -->
+      <div id="profile-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card modal-wide">
+          <div class="modal-header-row">
+            <h2>👤 PROFILE • สถิติและประวัติการเล่น</h2>
+            <button id="btn-close-profile" class="btn-icon btn-close-x" type="button" aria-label="ปิดโปรไฟล์">
+              ✕
+            </button>
+          </div>
+
+          <div id="profile-stats-grid" class="profile-stats-grid"></div>
+
+          <h3 class="section-subtitle">📅 ภารกิจรายวัน (Daily Challenge)</h3>
+          <div id="daily-challenges-grid" class="daily-challenges-grid"></div>
+
+          <h3 class="section-subtitle">📋 ประวัติการเล่นย้อนหลัง (ล่าสุด 20 เกม)</h3>
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead>
+                <tr>
+                  <th>ลำดับ</th>
+                  <th>วันที่และเวลา</th>
+                  <th>คะแนน</th>
+                  <th>เหรียญ</th>
+                  <th>รถที่ใช้</th>
+                  <th>ระยะเวลา</th>
+                </tr>
+              </thead>
+              <tbody id="profile-history-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- หน้าตารางอันดับผู้เล่น (LEADERBOARD) -->
+      <div id="leaderboard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card modal-wide">
+          <div class="modal-header-row">
+            <h2>🏆 LEADERBOARD • อันดับนักบิด</h2>
+            <button id="btn-close-leaderboard" class="btn-icon btn-close-x" type="button" aria-label="ปิดตารางอันดับ">
+              ✕
+            </button>
+          </div>
+          <p class="device-note">
+            ℹ️ อันดับนี้จัดเก็บจาก LocalStorage บนอุปกรณ์นี้เท่านั้น (หากต้องการจัดอันดับข้ามอุปกรณ์ ต้องเชื่อมต่อ Backend เช่น Firebase หรือ Supabase)
+          </p>
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead>
+                <tr>
+                  <th>อันดับ</th>
+                  <th>ชื่อผู้เล่น</th>
+                  <th>คะแนนสูงสุด</th>
+                  <th>เหรียญสะสมรวม</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- หน้าต่างวิธีการเล่น (HOW TO PLAY) -->
+      <div id="howto-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card">
+          <h2>🏍️ วิธีการเล่น มาแว้นกัน</h2>
+          <ul class="howto-list">
+            <li>
+              <strong>⬅ หันหน้าหรือขยับศีรษะไปทางซ้าย</strong> : รถจะเลี้ยวซ้ายอย่างนุ่มนวล
+            </li>
+            <li>
+              <strong>➡ หันหน้าหรือขยับศีรษะไปทางขวา</strong> : รถจะเลี้ยวขวา
+            </li>
+            <li>
+              <strong>⬆ มองตรงกลางกล้อง</strong> : รถจะกลับมาวิ่งตรงกลางเลน
+            </li>
+            <li>
+              <strong>🪙 สะสมเหรียญ & โบนัส</strong> : เก็บเหรียญในสนาม (+100 คะแนน และ +1 เหรียญเข้ากระเป๋า) พร้อมโบนัสเหรียญจากเวลาและคะแนนสูง เพื่อนำไปซื้อรถใหม่ใน SHOP
+            </li>
+            <li>
+              <strong>⚡ ท่าทางใบหน้าพิเศษ (เปิด/ปิดได้ใน Settings)</strong> : ยิ้ม = Smile Bonus, อ้าปาก = เปิด Nitro (เมื่อเกจถึง 50%), กะพริบตาเร็ว = Blink Bonus
+            </li>
+            <li>
+              <strong>🎁 ไอเทมพิเศษ & เหตุการณ์สุ่ม</strong> : เก็บ Nitro, Shield (กันชน 1 ครั้ง), Magnet (ดูดเหรียญ), Double Coin x2 และ Heart พร้อมทำภารกิจระหว่างทาง!
+            </li>
+            <li>
+              <strong>❤️ พลังชีวิต 3 ดวง</strong> : หลีกเลี่ยงกรวยจราจร รถยนต์ รถบรรทุก หลุมถนน แผงกั้น และกล่องตกหล่น หากชนครบ 3 ครั้งเกมจะจบลง
+            </li>
+          </ul>
+          <button id="btn-close-howto" class="btn btn-yellow" type="button">เข้าใจแล้ว ลุยเลย!</button>
+        </div>
+      </div>
+
+      <!-- หน้าต่างตั้งค่า (SETTINGS) -->
+      <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card">
+          <div class="modal-header-row">
+            <h2>⚙️ SETTINGS • ตั้งค่า</h2>
+            <button id="btn-close-settings" class="btn-icon btn-close-x" type="button" aria-label="ปิดตั้งค่า">
+              ✕
+            </button>
+          </div>
+
+          <div class="settings-list">
+            <div class="setting-row">
+              <span>เสียงเกมและเอฟเฟกต์</span>
+              <button id="btn-sound-settings" class="btn btn-secondary" type="button" aria-pressed="true">
+                🔊 เสียง: เปิด
+              </button>
+            </div>
+
+            <div class="setting-row">
+              <span>ท่าทางใบหน้าพิเศษ (ยิ้ม/อ้าปาก/กะพริบตา)</span>
+              <button id="btn-gesture-settings" class="btn btn-secondary" type="button" aria-pressed="true">
+                😊 Gesture: เปิด
+              </button>
+            </div>
+
+            <div class="sensitivity-group">
+              <span class="sens-label">ความไวการควบคุมใบหน้า</span>
+              <div class="sens-buttons">
+                <button class="btn-sens" data-sensitivity="low" type="button">ต่ำ</button>
+                <button class="btn-sens active" data-sensitivity="medium" type="button">กลาง</button>
+                <button class="btn-sens" data-sensitivity="high" type="button">สูง</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <span>กล้องที่ใช้ตรวจจับ</span>
+              <button id="btn-switch-cam" class="btn btn-secondary" type="button">
+                🔄 สลับกล้อง
+              </button>
+            </div>
+
+            <div class="setting-row">
+              <span>โปรไฟล์ผู้เล่น</span>
+              <button id="btn-change-player-settings" class="btn btn-yellow" type="button">
+                👤 เปลี่ยนชื่อ / สลับผู้เล่น
+              </button>
+            </div>
+
+            <div class="setting-row danger-zone">
+              <span>จัดการข้อมูลที่บันทึก</span>
+              <button id="btn-open-reset" class="btn btn-danger" type="button">
+                🗑️ รีเซ็ตข้อมูล
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- หน้าต่างยืนยันการรีเซ็ตข้อมูล -->
+      <div id="reset-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card error-card">
+          <h2>⚠️ ยืนยันการรีเซ็ตข้อมูล</h2>
+          <p class="modal-desc">
+            คุณต้องการล้างข้อมูลใด? การลบไม่สามารถย้อนกลับได้
+          </p>
+          <div class="pause-actions">
+            <button id="btn-reset-current" class="btn btn-yellow" type="button">
+              รีเซ็ตเฉพาะโปรไฟล์ปัจจุบัน (เหรียญ/รถ/สถิติ)
+            </button>
+            <button id="btn-reset-all" class="btn btn-danger" type="button">
+              ล้างข้อมูลผู้เล่นทั้งหมดในอุปกรณ์นี้
+            </button>
+            <button id="btn-cancel-reset" class="btn btn-secondary" type="button">
+              ยกเลิก
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- หน้าต่างหยุดเกมชั่วคราว (Pause Modal) -->
+      <div id="pause-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="glass-card modal-card pause-card">
+          <h2>⏸ พักเบรกชั่วคราว</h2>
+
+          <div class="sensitivity-group">
+            <span class="sens-label">ความไวการควบคุมใบหน้า</span>
+            <div class="sens-buttons">
+              <button class="btn-sens" data-sensitivity="low" type="button">ต่ำ</button>
+              <button class="btn-sens active" data-sensitivity="medium" type="button">กลาง</button>
+              <button class="btn-sens" data-sensitivity="high" type="button">สูง</button>
+            </div>
+          </div>
+
+          <div class="pause-actions">
+            <button id="btn-resume" class="btn btn-play btn-small-play" type="button">
+              ▶ เล่นต่อ
+            </button>
+            <button id="btn-restart-pause" class="btn btn-yellow" type="button">
+              🔁 เริ่มใหม่
+            </button>
+            <button id="btn-home-pause" class="btn btn-secondary" type="button">
+              🏠 กลับหน้าแรก
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- แถบแจ้งเตือนสั้น (Toast) -->
+      <div id="toast-banner" class="toast-banner hidden" role="status"></div>
+    </div>
+
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>
